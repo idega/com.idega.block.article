@@ -205,7 +205,7 @@ public class ArticleItemBean extends ContentItemBean implements Serializable, Co
 		setAllowedToEditByGroupsIds(groupsIds);
 	}
 	public void setAllowedToEditByGroups(Collection<Group> groups){
-		Collection<Integer> groupsIds = new HashSet<Integer>(groups.size());
+		Collection<Integer> groupsIds = new HashSet<>(groups.size());
 		for(Group group : groups){
 			groupsIds.add(Integer.valueOf(group.getId()));
 		}
@@ -221,11 +221,11 @@ public class ArticleItemBean extends ContentItemBean implements Serializable, Co
 			if (groupsIds instanceof Set) {
 				articleEntity.setEditors((Set<Integer>) groupsIds);
 			} else {
-				articleEntity.setEditors(new HashSet<Integer>(groupsIds));
+				articleEntity.setEditors(new HashSet<>(groupsIds));
 			}
 		}
 	}
-	
+
 	/**
 	 *
 	 * <p>Checks for existing {@link ArticleEntity}, creates new if
@@ -339,7 +339,7 @@ public class ArticleItemBean extends ContentItemBean implements Serializable, Co
 	public String getLinkToComments() {
 		return getLocalizedArticle().getLinkToComments();
 	}
-	
+
 	@Override
 	public String[] getContentFieldNames() {
 		return getLocalizedArticle().getContentFieldNames();
@@ -377,11 +377,11 @@ public class ArticleItemBean extends ContentItemBean implements Serializable, Co
 		} catch (Exception e) {
 			java.util.logging.Logger.getLogger(getClass().getName()).log(Level.WARNING, "", e);
 		}
-		
+
 		if(doc == null) {
 			return null;
 		}
-		
+
 		Element rootElement = doc.getRootElement();
 		List<Element> images = XmlUtil.getElementsByXPath(rootElement, "img", "xlmns");
 		if (ListUtil.isEmpty(images)) {
@@ -391,7 +391,7 @@ public class ArticleItemBean extends ContentItemBean implements Serializable, Co
 		}
 
 	}
-	
+
 	public String getSource() {
 		return getLocalizedArticle().getSource();
 	}

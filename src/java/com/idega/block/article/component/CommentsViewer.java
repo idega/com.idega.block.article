@@ -13,21 +13,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import com.idega.block.article.bean.CommentsViewerProperties;
 import com.idega.block.article.business.ArticleConstants;
 import com.idega.block.article.business.ArticleUtil;
-import com.idega.block.article.business.CommentsEngine;
-import com.idega.block.article.business.CommentsPersistenceManager;
-import com.idega.block.rss.business.RSSBusiness;
 import com.idega.block.web2.business.JQuery;
 import com.idega.block.web2.business.Web2Business;
-import com.idega.business.IBOLookup;
-import com.idega.business.IBOLookupException;
 import com.idega.content.business.ContentConstants;
 import com.idega.content.business.ContentUtil;
 import com.idega.content.presentation.ContentViewer;
 import com.idega.content.themes.helpers.business.ThemesHelper;
-import com.idega.core.accesscontrol.business.NotLoggedOnException;
 import com.idega.core.builder.business.BuilderService;
-import com.idega.core.contact.data.Email;
-import com.idega.idegaweb.IWApplicationContext;
 import com.idega.idegaweb.IWBundle;
 import com.idega.idegaweb.IWResourceBundle;
 import com.idega.idegaweb.IWUserContext;
@@ -38,12 +30,8 @@ import com.idega.presentation.Layer;
 import com.idega.presentation.text.Link;
 import com.idega.presentation.ui.CheckBox;
 import com.idega.presentation.ui.Label;
-import com.idega.user.business.NoEmailFoundException;
-import com.idega.user.business.UserBusiness;
-import com.idega.user.data.User;
 import com.idega.util.CoreConstants;
 import com.idega.util.CoreUtil;
-import com.idega.util.IWTimestamp;
 import com.idega.util.PresentationUtil;
 import com.idega.util.StringUtil;
 import com.idega.util.expression.ELUtil;
@@ -78,8 +66,6 @@ public class CommentsViewer extends Block {
 
 	private static final String SEPARATOR = "', '";
 
-	private CommentsEngine commentsEngine = null;
-
 	private boolean fullCommentsRights;
 
 	@Autowired
@@ -97,10 +83,6 @@ public class CommentsViewer extends Block {
 
 		ELUtil.getInstance().autowire(this);
 
-		getCommentsEngine(iwc);
-		if (commentsEngine == null) {
-			return;
-		}
 
 		boolean hasValidRights = isCommentsViewerVisible(iwc);
 		if (!hasValidRights) {
@@ -123,7 +105,6 @@ public class CommentsViewer extends Block {
 				if (!findLinkToComments(iwc.getParameter(ContentViewer.PARAMETER_CONTENT_RESOURCE),
 						iwc.getParameter(ContentConstants.CONTENT_ITEM_VIEWER_IDENTIFIER_PARAMETER))) {
 					if (isStandAlone(iwc)) {
-						linkToComments = commentsEngine.getFixedCommentsUri(null, moduleId, iwc.getRequestURI());
 					}
 					else {
 						return;
@@ -131,8 +112,6 @@ public class CommentsViewer extends Block {
 				}
 			}
 			else {
-				CommentsPersistenceManager commentsManager = commentsEngine.getCommentsManager(springBeanIdentifier);
-				linkToComments = commentsManager == null ? null : commentsManager.getLinkToCommentsXML(identifier);
 			}
 		}
 		if (StringUtil.isEmpty(linkToComments)) {
@@ -157,7 +136,7 @@ public class CommentsViewer extends Block {
 		jsFiles.add(getJQuery().getBundleURIToJQueryLib());
 		jsFiles.add(getWeb2().getBundleUriToHumanizedMessagesScript());
 
-		int commentsCount = getCommentsCount(iwc);
+		int commentsCount = 0;
 
 		boolean contentEditor = ContentUtil.hasContentEditorRoles(iwc);
 		if (contentEditor) {
@@ -177,47 +156,11 @@ public class CommentsViewer extends Block {
 		link.setStyleClass("view_comments_link");
 		comments.add(link);
 
-		RSSBusiness rss = null;
-		if (isAddLoginbyUUIDOnRSSFeedLink()) {
-			try {
-				rss = IBOLookup.getServiceInstance(iwc, RSSBusiness.class);
-			} catch (IBOLookupException e) {
-				e.printStackTrace();
-			}
-			if (rss == null) {
-				return;
-			}
-		}
-
-		boolean addAtomLink = true;
-		CommentsPersistenceManager manager = getCommentsEngine(iwc).getCommentsManager(springBeanIdentifier);
-		if (manager != null) {
-			fullCommentsRights = manager.hasFullRightsForComments(identifier);
-			addAtomLink = fullCommentsRights;
-
-			if (fullCommentsRights) {
-				PresentationUtil.addStyleSheetToHeader(iwc, getWeb2().getBundleURIToFancyBoxStyleFile());
-				jsFiles.addAll(getWeb2().getBundleURIsToFancyBoxScriptFiles());
-			}
-		}
-
 		if (CoreUtil.isSingleComponentRenderingProcess(iwc)) {
 			container.add(PresentationUtil.getJavaScriptSourceLines(jsFiles));
 		}
 		else {
 			PresentationUtil.addJavaScriptSourcesLinesToHeader(iwc, jsFiles);
-		}
-
-		// Link - Atom feed
-		if (addAtomLink) {
-			Link linkToFeed = new Link(CoreConstants.SPACE);
-			linkToFeed.setTitle(iwrb.getLocalizedString("comments_viewer.atom_feed", "Atom feed"));
-			linkToFeed.setStyleClass("articleCommentsAtomFeedLinkStyle");
-			makeCommentsFeedIfNotExists(iwc);
-			String uri = new StringBuilder().append(CoreConstants.WEBDAV_SERVLET_URI)
-				.append(isAddLoginbyUUIDOnRSSFeedLink() ? rss.getLinkToFeedWithUUIDParameters(linkToComments, getUser(iwc)) : linkToComments).toString();
-			linkToFeed.setURL(uri);
-			comments.add(linkToFeed);
 		}
 
 		// Delete comments image
@@ -235,25 +178,8 @@ public class CommentsViewer extends Block {
 		// Add comment block
 		CommentsViewerProperties properties = new CommentsViewerProperties();
 		properties.setIdentifier(identifier);
-		boolean canWriteComments = manager == null || manager.canWriteComments(properties);
-		if (canWriteComments) {
-			container.add(getAddCommentBlock(iwc, commentsId));
-		}
 
 		addInitInfo(iwc, container);
-	}
-
-	private User getUser(IWContext iwc) {
-		User currentUser = iwc.isLoggedOn() ? iwc.getCurrentUser() : null;
-		if (currentUser == null) {
-			return null;
-		}
-
-		if (StringUtil.isEmpty(getSpringBeanIdentifier())) {
-			return currentUser;
-		}
-
-		return commentsEngine.getCommentsManager(getSpringBeanIdentifier()).getUserAvailableToReadWriteCommentsFeed(iwc);
 	}
 
 	private void addInitInfo(IWContext iwc, Layer container) {
@@ -346,49 +272,7 @@ public class CommentsViewer extends Block {
 			return true;
 		}
 
-		CommentsPersistenceManager commentsManager = commentsEngine.getCommentsManager(getSpringBeanIdentifier());
-		return commentsManager == null ? false : commentsManager.hasRightsToViewComments(identifier);
-	}
-
-	private void makeCommentsFeedIfNotExists(IWContext iwc) {
-		boolean makeEmptyComments = false;
-		try {
-			makeEmptyComments = !getRepositoryService().getExistence(linkToComments);
-		} catch (Exception e) {
-			e.printStackTrace();
-		}
-		if (!makeEmptyComments) {
-			return;
-		}
-
-		CommentsEngine commentsEngine = getCommentsEngine(iwc);
-		if (commentsEngine == null) {
-			return;
-		}
-
-		String user = getResourceBundle(iwc).getLocalizedString("comments_viewer.anonymous", "Anonymous");
-		User currentUser = null;
-		try {
-			currentUser = iwc.getCurrentUser();
-		} catch(Exception e) {}
-		if (currentUser != null) {
-			user = currentUser.getName();
-		}
-
-		String feedTitle = null;
-		String feedSubtitle = null;
-		CommentsPersistenceManager commentsManager = commentsEngine.getCommentsManager(getSpringBeanIdentifier());
-		if (commentsManager != null) {
-			feedTitle = commentsManager.getFeedTitle(iwc, identifier);
-			feedSubtitle = commentsManager.getFeedSubtitle(iwc, identifier);
-		}
-		if (StringUtil.isEmpty(feedTitle)) {
-			IWResourceBundle iwrb = getResourceBundle(iwc);
-			feedTitle = iwrb.getLocalizedString("comments_viewer.article_comments", "Comments of Article");
-			feedSubtitle = iwrb.getLocalizedString("comments_viewer.all_article_comments", "All comments");
-		}
-		commentsEngine.initCommentsFeed(iwc, linkToComments, user, IWTimestamp.getTimestampRightNow(), getThemesHelper().getCurrentLanguage(iwc),
-				feedTitle, feedSubtitle, commentsManager);
+		return false;
 	}
 
 	private ThemesHelper getThemesHelper() {
@@ -511,103 +395,6 @@ public class CommentsViewer extends Block {
 		commentsController.add(layer);
 
 		return commentsController;
-	}
-
-	private UIComponent getAddCommentBlock(IWContext iwc, String commentsId) {
-		IWResourceBundle iwrb = getResourceBundle(iwc);
-
-		Layer addComments = new Layer();
-		addComments.setId(new StringBuffer(commentsId).append("add_comment_block").toString());
-		Link label = new Link(iwrb.getLocalizedString("comments_viewer.add_your_comment", "Add your comment"), "javascript:void(0)");
-		label.setStyleClass("addCommentFormLinkInCommentsViewer");
-		String user = iwrb.getLocalizedString("comments_viewer.name", "Name");
-		String subject = iwrb.getLocalizedString("comments_viewer.subject", "Subject");
-		String comment = iwrb.getLocalizedString("comments_viewer.comment_body", "Comment");
-		String posted = iwrb.getLocalizedString("comments_viewer.posted", "Posted");
-		String send = iwrb.getLocalizedString("comments_viewer.send", "Send");
-		String sending = iwrb.getLocalizedString("comments_viewer.sending", "Sending...");
-		String loggedUser = null;
-		try {
-			loggedUser = iwc.getCurrentUser().getName();
-		} catch (NotLoggedOnException e) {
-			loggedUser = iwrb.getLocalizedString("anonymous", "Anonymous");
-		}
-
-		StringBuilder action = new StringBuilder("addCommentPanel('").append(addComments.getId()).append(SEPARATOR).append(linkToComments).append(SEPARATOR)
-			.append(user).append(SEPARATOR).append(subject).append(SEPARATOR).append(comment).append(SEPARATOR).append(posted).append(SEPARATOR).append(send)
-			.append(SEPARATOR).append(sending).append(SEPARATOR).append(loggedUser).append(SEPARATOR)
-			.append(iwrb.getLocalizedString("comments_viewer.email", "Email")).append(SEPARATOR)
-			.append(iwrb.getLocalizedString("comments_viewer.comment_form", "Comment form")).append("', ").append(isForumPage).append(", '").append(commentsId)
-			.append(SEPARATOR).append(moduleId).append("', ").append(StringUtil.isEmpty(springBeanIdentifier) ? "null" : new StringBuilder("'")
-			.append(springBeanIdentifier).append("'").toString()).append(", ").append(StringUtil.isEmpty(identifier) ? "null" : new StringBuilder("'")
-			.append(identifier).append("'").toString()).append(", ").append(newestEntriesOnTop).append(", ").append(getUsersEmail(iwc))
-			.append(");");
-		label.setOnClick(action.toString());
-		addComments.add(label);
-		return addComments;
-	}
-
-	private String getUsersEmail(IWContext iwc) {
-		String emailAddress = "null";
-
-		User currentUser = null;
-		try {
-			currentUser = iwc.getCurrentUser();
-		} catch(NotLoggedOnException e) {}
-		if (currentUser == null) {
-			return emailAddress;
-		}
-
-		UserBusiness userBusiness = null;
-		try {
-			userBusiness = IBOLookup.getServiceInstance(iwc, UserBusiness.class);
-		} catch (IBOLookupException e) {
-			e.printStackTrace();
-		}
-		if (userBusiness == null) {
-			return emailAddress;
-		}
-
-		Email email = null;
-		try {
-			email = userBusiness.getUsersMainEmail(currentUser);
-		} catch (RemoteException e) {
-		} catch (NoEmailFoundException e) {
-		}
-		if (email == null) {
-			return emailAddress;
-		}
-		emailAddress = email.getEmailAddress();
-		if (StringUtil.isEmpty(emailAddress)) {
-			return "null";
-		}
-
-		return new StringBuilder("'").append(emailAddress).append("'").toString();
-	}
-
-	private CommentsEngine getCommentsEngine(IWApplicationContext iwac) {
-		if (commentsEngine == null) {
-			try {
-				commentsEngine = IBOLookup.getServiceInstance(iwac, CommentsEngine.class);
-			} catch (IBOLookupException e) {
-				e.printStackTrace();
-			}
-		}
-		return commentsEngine;
-	}
-
-	private int getCommentsCount(IWContext iwc) {
-		CommentsEngine comments = getCommentsEngine(iwc);
-		if (comments == null) {
-			return 0;
-		}
-
-		try {
-			return comments.getCommentsCount(linkToComments, getSpringBeanIdentifier(), getIdentifier(), iwc, isAddLoginbyUUIDOnRSSFeedLink());
-		} catch (RemoteException e) {
-			e.printStackTrace();
-			return 0;
-		}
 	}
 
 	@Override

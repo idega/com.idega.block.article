@@ -8,7 +8,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 
-import org.apache.commons.httpclient.HttpStatus;
+import javax.servlet.ServletContext;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
 import org.directwebremoting.annotations.Param;
 import org.directwebremoting.annotations.RemoteMethod;
 import org.directwebremoting.annotations.RemoteProxy;
@@ -30,7 +33,6 @@ import com.idega.dwr.business.DWRAnnotationPersistance;
 import com.idega.idegaweb.IWResourceBundle;
 import com.idega.presentation.IWContext;
 import com.idega.util.CoreConstants;
-import com.idega.util.CoreUtil;
 import com.idega.util.IWTimestamp;
 import com.idega.util.ListUtil;
 import com.idega.util.StringUtil;
@@ -62,17 +64,30 @@ public class ArticleServices  extends DefaultSpringBean implements DWRAnnotation
 	}
 
 	@RemoteMethod
-	public RenderedComponent getArticleEditForm(String url){
+	public RenderedComponent getArticleEditForm(String url, HttpServletRequest request, HttpServletResponse response, ServletContext context) {
+		IWContext iwc = new IWContext(request, response, context);
+		if (!iwc.isSuperAdmin()) {
+			return null;
+		}
+
 		ArticleEdit articleEdit = new ArticleEdit();
 		RenderedComponent editForm = BuilderLogic.getInstance().getRenderedComponent(articleEdit, null);
 		return editForm;
 	}
 
 	@RemoteMethod
-	public Map<String,String> saveArticle(Map<String,String> saveValues,Map<String,Collection<String>> collectionValues){
-		IWContext iwc = CoreUtil.getIWContext();
+	public Map<String,String> saveArticle(
+			Map<String, String> saveValues,
+			Map<String, Collection<String>> collectionValues,
+			HttpServletRequest request, HttpServletResponse response, ServletContext context
+	) {
+		IWContext iwc = new IWContext(request, response, context);
+		if (!iwc.isSuperAdmin()) {
+			return null;
+		}
+
 		IWResourceBundle iwrb = getBundle(ArticleConstants.IW_BUNDLE_IDENTIFIER).getResourceBundle(iwc);
-		Map<String,String> reply = new HashMap<String,String>();
+		Map<String,String> reply = new HashMap<>();
 		if(saveValues == null){
 			reply.put("status", "failed");
 			reply.put("message",iwrb.getLocalizedString("saving_failed", "Saving failed"));
@@ -105,21 +120,13 @@ public class ArticleServices  extends DefaultSpringBean implements DWRAnnotation
 
 			Collection<String> permissionGroups = collectionValues.get("permissionGroups");
 			if(!ListUtil.isEmpty(permissionGroups)){
-				HashSet<Integer> editors = new HashSet<Integer>(permissionGroups.size());
+				HashSet<Integer> editors = new HashSet<>(permissionGroups.size());
 				for(String id : permissionGroups){
 					editors.add(Integer.valueOf(id));
 				}
 				articleItemBean.setAllowedToEditByGroupsIds(editors);
 			}
 			articleItemBean.store();
-
-//			RepositoryService repositoryService = ELUtil.getInstance().getBean(RepositoryService.class);
-//			String filesPath = articleItemBean.getFilesResourcePath();
-//			AccessControlList accessControlList = repositoryService.getAccessControlList(filesPath);
-//			AccessControlEntry access = new JackrabbitAccessControlEntry(RepositoryConstants.SUBJECT_URI_AUTHENTICATED);
-//			access.addPrivilege(new RepositoryPrivilege(Privilege.JCR_ALL));
-//			AccessControlEntry[] accesses = {access};
-//			accessControlList.setAces(accesses);
 
 			reply.put("status", "success");
 			reply.put("message",iwrb.getLocalizedString("article_saved", "Article saved"));
@@ -142,20 +149,19 @@ public class ArticleServices  extends DefaultSpringBean implements DWRAnnotation
 		IWResourceBundle iwrb = getIwrb(iwc);
 		try{
 			List<EditArticlesListDataBean> articles = editArticlesListBean.searchArticles(max, start);
-			responce.setStatus(HttpStatus.getStatusText(HttpStatus.SC_OK));
+			responce.setStatus("OK");
 			responce.setArticles(articles);
 			Integer totalCount = editArticlesListBean.getArticlesCount();
 			List<EditArticleListPage> pages = editArticlesListBean.getProductListPagesPages(totalCount, max,start);
 			responce.setPages(pages);
 			responce.setTotalCount(totalCount);
 		}catch (Exception e) {
-			responce.setStatus(HttpStatus.getStatusText(HttpStatus.SC_INTERNAL_SERVER_ERROR));
+			responce.setStatus("Internal Server Error");
 			responce.setMessage(iwrb.getLocalizedString("failed_getting_articles", "failed getting articles"));
 			getLogger().log(Level.WARNING, "Failed getting articles: ", e);
 		}
 		return responce;
 	}
-
 
 	protected IWResourceBundle getIwrb(IWContext iwc) {
 		IWResourceBundle iwrb = iwc.getIWMainApplication().getBundle(ArticleConstants.IW_BUNDLE_IDENTIFIER).getResourceBundle(iwc);
@@ -163,19 +169,23 @@ public class ArticleServices  extends DefaultSpringBean implements DWRAnnotation
 	}
 
 	@RemoteMethod
-	public Response deleteArticle(Long id){
+	public Response deleteArticle(Long id, HttpServletRequest request, HttpServletResponse response, ServletContext context) {
+		IWContext iwc = new IWContext(request, response, context);
+		if (!iwc.isSuperAdmin()) {
+			return null;
+		}
+
 		Response responce = new Response();
-		IWContext iwc = CoreUtil.getIWContext();
 		IWResourceBundle iwrb = getIwrb(iwc);
 		try{
 			boolean exists = articleDao.deleteArticle(id);
-			responce.setStatus(HttpStatus.getStatusText(HttpStatus.SC_OK));
+			responce.setStatus("0");
 			if(!exists){
 				responce.setMessage(iwrb.getLocalizedString("article_does_not_exist", "Article does not exist"));
 			}
 
 		}catch (Exception e) {
-			responce.setStatus(HttpStatus.getStatusText(HttpStatus.SC_INTERNAL_SERVER_ERROR));
+			responce.setStatus("Internal Server Error");
 			responce.setMessage(iwrb.getLocalizedString("failed_getting_articles", "failed getting articles"));
 			getLogger().log(Level.WARNING, "Failed getting articles: ", e);
 		}

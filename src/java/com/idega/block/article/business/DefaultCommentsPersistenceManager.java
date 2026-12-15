@@ -3,7 +3,7 @@ package com.idega.block.article.business;
 import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Date;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,17 +40,10 @@ import com.idega.user.business.UserBusiness;
 import com.idega.user.data.Group;
 import com.idega.user.data.User;
 import com.idega.util.CoreConstants;
-import com.idega.util.CoreUtil;
 import com.idega.util.ListUtil;
 import com.idega.util.StringUtil;
 import com.idega.util.URIUtil;
 import com.idega.util.expression.ELUtil;
-import com.sun.syndication.feed.atom.Entry;
-import com.sun.syndication.feed.atom.Feed;
-import com.sun.syndication.feed.atom.Person;
-import com.sun.syndication.feed.module.DCModule;
-import com.sun.syndication.feed.module.Module;
-import com.sun.syndication.io.WireFeedOutput;
 
 @Scope(BeanDefinition.SCOPE_SINGLETON)
 @Service(DefaultCommentsPersistenceManager.BEAN_IDENTIFIER)
@@ -59,8 +52,6 @@ public class DefaultCommentsPersistenceManager extends DefaultSpringBean impleme
 	static final String BEAN_IDENTIFIER = "defaultCommentsPersistenceManager";
 
 	private static final Logger LOGGER = Logger.getLogger(DefaultCommentsPersistenceManager.class.getName());
-
-	private WireFeedOutput wfo = new WireFeedOutput();
 
 	@Override
 	public Object addComment(CommentsViewerProperties properties) {
@@ -131,11 +122,6 @@ public class DefaultCommentsPersistenceManager extends DefaultSpringBean impleme
 	}
 
 	@Override
-	public Feed getCommentsFeed(String processInstanceId) {
-		throw new UnsupportedOperationException("This method is not implemented by default manager");
-	}
-
-	@Override
 	public String getFeedSubtitle(IWContext iwc, String processInstanceId) {
 		throw new UnsupportedOperationException("This method is not implemented by default manager");
 	}
@@ -172,11 +158,6 @@ public class DefaultCommentsPersistenceManager extends DefaultSpringBean impleme
 
 	@Override
 	public boolean hasRightsToViewComments(Long processInstanceId) {
-		throw new UnsupportedOperationException("This method is not implemented by default manager");
-	}
-
-	@Override
-	public boolean storeFeed(String processInstanceId, Feed comments) {
 		throw new UnsupportedOperationException("This method is not implemented by default manager");
 	}
 
@@ -218,11 +199,6 @@ public class DefaultCommentsPersistenceManager extends DefaultSpringBean impleme
 		}
 
 		return true;
-	}
-
-	@Override
-	public List<? extends Entry> getEntriesToFormat(Feed comments, CommentsViewerProperties properties) {
-		throw new UnsupportedOperationException("This method is not implemented by default manager");
 	}
 
 	@Override
@@ -318,46 +294,8 @@ public class DefaultCommentsPersistenceManager extends DefaultSpringBean impleme
 		throw new UnsupportedOperationException("This method is not implemented by default manager");
 	}
 
-	@Override
-	@SuppressWarnings("unchecked")
-	public List<String> getEmails(List<? extends Entry> entries, String commentAuthorEmail) {
-		if (entries == null) {
-			return null;
-		}
-
-		if (commentAuthorEmail == null) {
-			commentAuthorEmail = CoreConstants.EMPTY;
-		}
-
-		List<String> emails = new ArrayList<>();
-		List<Person> authors = null;
-		String email = null;
-		for (Entry entry: entries) {
-			authors = entry.getAuthors();
-			if (authors != null) {
-				for (Person author: authors) {
-					email = author.getEmail();
-					if (email != null) {
-						email = CoreUtil.getDecodedValue(email);
-						if (!email.equals(commentAuthorEmail) && !emails.contains(email)) {
-							emails.add(email);
-						}
-					}
-				}
-			}
-		}
-
-		return emails;
-	}
-
-	@SuppressWarnings("unchecked")
 	protected List<String> getAllFeedSubscribers(String processInstanceId, Integer authorId) {
-		Feed comments = getCommentsFeed(processInstanceId);
-		if (comments == null) {
-			return null;
-		}
-
-		return getEmails(comments.getEntries(), getUserMail(authorId));
+		return Collections.emptyList();
 	}
 
 	protected String getUserMail(Integer userId) {
@@ -515,33 +453,6 @@ public class DefaultCommentsPersistenceManager extends DefaultSpringBean impleme
 			LOGGER.log(Level.WARNING, "Error getting link for comment", e);
 		}
 		return null;
-	}
-
-	@Override
-	@SuppressWarnings("unchecked")
-	public String getFeedContent(Feed feed) {
-		if (feed == null) {
-			LOGGER.warning("Feed is unknown!");
-			return null;
-		}
-
-		Date updated = new Date(System.currentTimeMillis());
-		feed.setUpdated(updated);
-		List<Module> modules = feed.getModules();
-		if (!ListUtil.isEmpty(modules)) {
-			for (Module module: modules) {
-				if (module instanceof DCModule) {
-					((DCModule) module).setDate(updated);
-				}
-			}
-		}
-
-		try {
-			return wfo.outputString(feed);
-		} catch (Exception e) {
-			LOGGER.log(Level.WARNING, "Error while outputing feed to string: " + feed, e);
-			return null;
-		}
 	}
 
 	@Override

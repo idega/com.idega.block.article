@@ -10,8 +10,6 @@
 package com.idega.block.article;
 
 import com.idega.block.article.business.ArticleActionURIHandler;
-import com.idega.block.article.business.ArticleRSSProducer;
-import com.idega.block.rss.business.RSSProducerRegistry;
 import com.idega.content.view.ContentViewManager;
 import com.idega.core.uri.IWActionURIManager;
 import com.idega.core.view.DefaultViewNode;
@@ -19,8 +17,6 @@ import com.idega.core.view.KeyboardShortcut;
 import com.idega.core.view.ViewNode;
 import com.idega.idegaweb.IWBundle;
 import com.idega.idegaweb.IWBundleStartable;
-import com.idega.repository.RepositoryService;
-import com.idega.util.expression.ELUtil;
 
 
 /**
@@ -39,7 +35,6 @@ public class IWBundleStarter implements IWBundleStartable {
 	public void start(IWBundle starterBundle) {
 		addArticleIWActionURIHandler();
 		addArticleViews(starterBundle);
-		addRSSProducers(starterBundle);
 	}
 
 	private void addArticleIWActionURIHandler() {
@@ -97,17 +92,4 @@ public class IWBundleStarter implements IWBundleStartable {
 		*/
 	}
 
-	private void addRSSProducers(IWBundle starterBundle) {
-		RSSProducerRegistry registry = RSSProducerRegistry.getInstance();
-
-		ArticleRSSProducer articleProducer = new ArticleRSSProducer();
-		registry.addRSSProducer("article", articleProducer);
-
-		try {
-			RepositoryService repository = ELUtil.getInstance().getBean(RepositoryService.class);
-			repository.registerRepositoryEventListener(articleProducer);
-		} catch (Exception e) {
-			e.printStackTrace();
-		}
-	}
 }

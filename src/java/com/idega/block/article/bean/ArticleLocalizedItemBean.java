@@ -32,12 +32,9 @@ import com.idega.block.article.business.ArticleConstants;
 import com.idega.block.article.component.ArticleItemViewer;
 import com.idega.block.article.data.ArticleEntity;
 import com.idega.block.article.data.CategoryEntity;
-import com.idega.block.rss.business.EntryData;
-import com.idega.block.rss.business.RSSBusinessBean;
 import com.idega.content.bean.ContentItem;
 import com.idega.content.bean.ContentItemBean;
 import com.idega.content.bean.ContentItemCase;
-import com.idega.content.bean.ContentItemFeedBean;
 import com.idega.content.bean.ContentItemField;
 import com.idega.content.bean.ContentItemFieldBean;
 import com.idega.content.business.categories.CategoryBean;
@@ -207,7 +204,7 @@ public class ArticleLocalizedItemBean extends ContentItemBean implements Seriali
 	public void addImage(byte[] imageData, String contentType) {
 		List<ContentItemField> l = getImages();
 		if (l == null) {
-			l = new ArrayList<ContentItemField>();
+			l = new ArrayList<>();
 		}
 		ContentItemField field = new ContentItemFieldBean();
 		field.setBinaryValue(imageData);
@@ -276,31 +273,11 @@ public class ArticleLocalizedItemBean extends ContentItemBean implements Seriali
 		String moduleClass = ArticleItemViewer.class.getName();
 		String linkToComments = getLinkToComments();
 
-		EntryData entryData = new EntryData();
-		entryData.setTitle(feedTitle);
-		entryData.setDescription(teaser);
-		entryData.setBody(body);
-		entryData.setAuthor(author);
-		entryData.setCategories(categories);
-		entryData.setComment(comment);
-		entryData.setLinkToComments(linkToComments);
-		entryData.setSource(source);
-		entryData.setAttachments(getConvertedAttachments());
 		try{
 			IWContext iwc = CoreUtil.getIWContext();
-			return getFeedEntryAsXML(iwc,feedTitle, feedDescription, moduleClass, entryData);
+			return getFeedEntryAsXML(iwc,feedTitle, feedDescription, moduleClass);
 		} catch(Exception e){
-			//If error getting the IWContext:
-			entryData.setTitle(feedTitle);
-			entryData.setPublished(null);
-			entryData.setUpdated(null);
-			String server=null;
-			entryData.setLink(null);
-			entryData.setCreator(null);
-			entryData.setDescription(teaser);
-			ContentItemFeedBean feedBean = new ContentItemFeedBean(new RSSBusinessBean(),ContentItemFeedBean.FEED_TYPE_ATOM_1);
-
-			return getFeedEntryAsXML(feedTitle,feedDescription,server,feedBean,entryData);
+			return CoreConstants.EMPTY;
 		}
 	}
 
@@ -311,7 +288,7 @@ public class ArticleLocalizedItemBean extends ContentItemBean implements Seriali
 		}
 
 
-		List<String> uris = new ArrayList<String>(attachments.size());
+		List<String> uris = new ArrayList<>(attachments.size());
 		for (ContentItemField attachment: attachments) {
 			uris.add(attachment.getValue().toString());
 		}
@@ -576,7 +553,7 @@ public class ArticleLocalizedItemBean extends ContentItemBean implements Seriali
 				resolvedAttachmens = Collections.emptyList();
 			} else {
 				int id = 0;
-				resolvedAttachmens = new ArrayList<ContentItemField>();
+				resolvedAttachmens = new ArrayList<>();
 				for (XMLElement attachment : attachments) {
 					String uri = attachment.getText();
 					ContentItemField resolvedAttachment = new ContentItemFieldBean(id, 0, uri, uri, id, ContentItemField.FIELD_TYPE_STRING);
@@ -690,7 +667,7 @@ public class ArticleLocalizedItemBean extends ContentItemBean implements Seriali
 		List<XMLElement> attachments = entry.getChildren("text", attachmentNamespace);
 		if (attachments != null) {
 			int id = 0;
-			List<ContentItemField> attachmentList = new ArrayList<ContentItemField>();
+			List<ContentItemField> attachmentList = new ArrayList<>();
 			for (XMLElement attachment : attachments) {
 				String value = attachment.getValue();
 				if (StringUtil.isEmpty(value)) {
@@ -710,7 +687,7 @@ public class ArticleLocalizedItemBean extends ContentItemBean implements Seriali
 				//From XML
 				List<XMLElement> xmlCategories = entry.getChildren("category", atomNamespace);
 				if (!ListUtil.isEmpty(xmlCategories)) {
-					List<String> categories = new ArrayList<String>();
+					List<String> categories = new ArrayList<>();
 					for (XMLElement category: xmlCategories) {
 						categories.add(category.getValue());
 					}
@@ -720,7 +697,7 @@ public class ArticleLocalizedItemBean extends ContentItemBean implements Seriali
 				// From DB
 				Set<CategoryEntity> categories = articleEntity.getCategories();
 				if (!ListUtil.isEmpty(categories)) {
-					List<String> categoryNames = new ArrayList<String>(categories.size());
+					List<String> categoryNames = new ArrayList<>(categories.size());
 					for (CategoryEntity category: categories) {
 						categoryNames.add(category.getCategory());
 					}
@@ -791,7 +768,7 @@ public class ArticleLocalizedItemBean extends ContentItemBean implements Seriali
 		if (entries.length == 0) {
 			return null;
 		}
-		List<String> categories = new ArrayList<String>();
+		List<String> categories = new ArrayList<>();
 		for (int i = 0; i < entries.length; i++) {
 			if (!entries[i].equals(ArticleConstants.EMPTY)) {
 				categories.add(entries[i]);
